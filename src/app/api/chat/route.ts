@@ -1,9 +1,9 @@
-import { prisma } from "@/lib/prisma";
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
+    const { prisma } = await import("@/lib/prisma");
     const conversation = await prisma.conversation.findFirst({
       include: {
         messages: {
