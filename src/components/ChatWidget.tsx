@@ -1,7 +1,7 @@
 'use client';
+
 import { useState } from 'react';
 
-// This defines the structure of our chat messages
 type Message = {
   role: 'user' | 'ai';
   content: string;
@@ -14,34 +14,50 @@ export default function ChatWidget() {
   const [isLoading, setIsLoading] = useState(false);
 
   const sendMessage = async () => {
-    if (!input.trim()) return;
+    const message = input.trim();
+    if (!message || isLoading) return;
 
-    // 1. Add user's message to the chat window immediately
-    const userMessage: Message = { role: 'user', content: input };
-    const newMessages = [...messages, userMessage];
-    setMessages(newMessages);
-    setInput(''); // Clear the input field
+    const userMessage: Message = { role: 'user', content: message };
+    const updatedMessages = [...messages, userMessage];
+
+    setMessages(updatedMessages);
+    setInput('');
     setIsLoading(true);
 
     try {
-      // 2. Send the message to our custom backend API
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: input }),
+        body: JSON.stringify({ message }),
       });
 
-      const data = await response.json();
-      
-      // 3. Add the AI's reply to the chat window
-      if (data.reply) {
-        setMessages([...newMessages, { role: 'ai', content: data.reply }]);
-      } else {
-        setMessages([...newMessages, { role: 'ai', content: 'Received an empty response.' }]);
+      const data: { reply?: string; error?: string } = await response
+        .json()
+        .catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || 'The assistant could not answer. Please try again.');
       }
+
+      if (!data.reply?.trim()) {
+        throw new Error('The assistant returned an empty response. Please try again.');
+      }
+
+      setMessages([
+        ...updatedMessages,
+        { role: 'ai', content: data.reply },
+      ]);
     } catch (error) {
-      console.error('Error:', error);
-      setMessages([...newMessages, { role: 'ai', content: 'Sorry, I encountered an error.' }]);
+      console.error('Chat request failed:', error);
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : 'Sorry, I encountered an unexpected error. Please try again.';
+
+      setMessages([
+        ...updatedMessages,
+        { role: 'ai', content: errorMessage },
+      ]);
     } finally {
       setIsLoading(false);
     }
@@ -50,66 +66,85 @@ export default function ChatWidget() {
   return (
     <div className="fixed bottom-4 right-4 z-50">
       {isOpen ? (
-        <div className="w-80 h-96 bg-white border border-gray-200 rounded-lg shadow-xl flex flex-col">
-          {/* Header */}
-          <div className="bg-blue-600 text-white p-3 rounded-t-lg flex justify-between items-center">
-            <h3 className="font-semibold">AI Assistant</h3>
-            <button 
-              onClick={() => setIsOpen(false)} 
-              className="text-white hover:text-gray-200"
+        <section
+          aria-label="AI chat assistant"
+          className="flex h-[min(32rem,calc(100vh-2rem))] w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl"
+        >
+          <header className="flex items-center justify-between bg-blue-600 p-4 text-white">
+            <div>
+              <h2 className="font-semibold">AI Assistant</h2>
+              <p className="text-xs text-blue-100">Ask us anything</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              aria-label="Close chat"
+              className="rounded p-1 text-xl leading-none hover:bg-blue-700"
             >
-              ✕
+              ×
             </button>
-          </div>
-          
-          {/* Chat Window */}
-          <div className="flex-1 p-4 bg-gray-50 flex flex-col gap-3 overflow-y-auto">
+          </header>
+
+          <div
+            aria-live="polite"
+            className="flex flex-1 flex-col gap-3 overflow-y-auto bg-gray-50 p-4"
+          >
             {messages.length === 0 ? (
-              <p className="text-gray-400 text-sm text-center mt-auto mb-auto">Ask me anything!</p>
+              <p className="my-auto text-center text-sm text-gray-500">
+                Hi! How can I help you today?
+              </p>
             ) : (
               messages.map((msg, index) => (
-                <div 
-                  key={index} 
-                  className={`max-w-[85%] p-2 rounded-lg text-sm ${
-                    msg.role === 'user' 
-                      ? 'bg-blue-600 text-white self-end' 
-                      : 'bg-gray-200 text-gray-800 self-start'
+                <div
+                  key={index}
+                  className={`max-w-[85%] whitespace-pre-wrap break-words rounded-lg p-3 text-sm ${
+                    msg.role === 'user'
+                      ? 'self-end bg-blue-600 text-white'
+                      : 'self-start bg-white text-gray-800 shadow-sm ring-1 ring-gray-200'
                   }`}
                 >
                   {msg.content}
                 </div>
               ))
             )}
+
             {isLoading && (
-              <div className="bg-gray-200 text-gray-800 self-start max-w-[80%] p-2 rounded-lg text-sm italic">
-                Typing...
+              <div className="max-w-[80%] self-start rounded-lg bg-white p-3 text-sm italic text-gray-500 shadow-sm ring-1 ring-gray-200">
+                Thinking…
               </div>
             )}
           </div>
-          
-          {/* Input Area */}
-          <div className="p-3 border-t bg-white rounded-b-lg flex gap-2">
+
+          <form
+            className="flex gap-2 border-t border-gray-200 bg-white p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendMessage();
+            }}
+          >
             <input
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+              onChange={(event) => setInput(event.target.value)}
               placeholder="Type your message..."
-              className="flex-1 border border-gray-300 rounded-md p-2 text-sm focus:outline-none focus:border-blue-600 text-black"
+              aria-label="Your message"
+              className="min-w-0 flex-1 rounded-md border border-gray-300 p-2 text-sm text-gray-900 outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             />
-            <button 
-              onClick={sendMessage}
-              disabled={isLoading}
-              className="bg-blue-600 text-white px-3 rounded-md text-sm font-semibold hover:bg-blue-700 disabled:bg-blue-400"
+            <button
+              type="submit"
+              disabled={isLoading || !input.trim()}
+              className="rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
             >
               Send
             </button>
-          </div>
-        </div>
+          </form>
+        </section>
       ) : (
         <button
+          type="button"
           onClick={() => setIsOpen(true)}
-          className="bg-blue-600 text-white p-4 rounded-full shadow-lg hover:bg-blue-700 transition-colors font-semibold"
+          aria-label="Open chat assistant"
+          className="rounded-full bg-blue-600 px-5 py-4 font-semibold text-white shadow-lg transition-colors hover:bg-blue-700"
         >
           💬 Chat
         </button>
