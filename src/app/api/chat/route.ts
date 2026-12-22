@@ -46,17 +46,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
-        { error: "Chat is not configured. Add OPENAI_API_KEY to the server environment." },
+        { error: "Chat is not configured. Add OPENROUTER_API_KEY to the server environment." },
         { status: 503 }
       );
     }
 
-    const client = new OpenAI({ apiKey });
+    const client = new OpenAI({
+      apiKey,
+      baseURL: "https://openrouter.ai/api/v1",
+      defaultHeaders: {
+        "X-OpenRouter-Title": "Chat-Bot",
+      },
+    });
+
     const completion = await client.chat.completions.create({
-      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      model: process.env.OPENROUTER_MODEL || "nvidia/nemotron-3.5-lightning:free",
       messages: [
         {
           role: "system",
